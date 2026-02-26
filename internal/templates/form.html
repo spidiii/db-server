@@ -1,0 +1,173 @@
+{{define "form"}}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Добавить позицию</title>
+    <style>
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            max-width: 500px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f9f9f9;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #444;
+        }
+        input[type="text"],
+        input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .message {
+            margin-top: 20px;
+            padding: 12px;
+            border-radius: 4px;
+            text-align: center;
+            font-weight: 500;
+        }
+        .success {
+            background-color: #dff0d8;
+            color: #3c763d;
+        }
+        .error {
+            background-color: #f2dede;
+            color: #a94442;
+        }
+        .loading {
+            display: none;
+            margin-top: 20px;
+            text-align: center;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Добавить позицию</h1>
+
+    <form id="addForm">
+        
+        <div class="form-group">
+            <label for="name">Наименование:</label>
+            <input type="text" id="name" name="name" required 
+                   placeholder="Например: Recoil case" autofocus>
+        </div>
+
+        <div class="form-group">
+            <label for="amount">Количество:</label>
+            <input type="number" id="amount" name="amount" min="0" step="1" required 
+                   placeholder="Например: 5">
+        </div>
+
+        <div class="form-group">
+            <label for="price">Сумма:</label>
+            <input type="number" id="price" name="price" min="0" step="0.01" required 
+                   placeholder="Например: 249.90">
+        </div>
+
+        <button type="submit">Добавить</button>
+    </form>
+
+    <div id="loading" class="loading">Отправка...</div>
+    <div id="message" class="message" style="display:none;"></div>
+
+    <script>
+        const form = document.getElementById('addForm');
+        const messageDiv = document.getElementById('message');
+        const loadingDiv = document.getElementById('loading');
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            // Показываем индикатор загрузки
+            loadingDiv.style.display = 'block';
+            messageDiv.style.display = 'none';
+
+            // Собираем данные из формы
+            const formData = new FormData(form);
+            const data = {
+                name:   formData.get('name').trim(),
+                amount: parseInt(formData.get('amount'), 10),
+                price:  parseFloat(formData.get('price'))
+            };
+
+            // Простая проверка на клиенте (дополнительно к required)
+            if (!data.name || isNaN(data.amount) || isNaN(data.price)) {
+                showMessage('Заполните все поля корректно', 'error');
+                loadingDiv.style.display = 'none';
+                return;
+            }
+
+            try {
+                const response = await fetch('/add', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Успешно добавлено!', 'success');
+                    form.reset(); // очищаем форму
+                } else {
+                    showMessage(result.error || 'Ошибка при добавлении', 'error');
+                }
+            } catch (err) {
+                showMessage('Не удалось отправить запрос: ' + err.message, 'error');
+            } finally {
+                loadingDiv.style.display = 'none';
+            }
+        });
+
+        function showMessage(text, type) {
+            messageDiv.textContent = text;
+            messageDiv.className = 'message ' + type;
+            messageDiv.style.display = 'block';
+        }
+    </script>
+
+</body>
+</html>
+{{end}}
