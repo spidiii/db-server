@@ -26,7 +26,6 @@ func New (log *slog.Logger, GetByName GeterbyName) http.HandlerFunc {
 		)
 
 		name := strings.Split(r.URL.Path,"/")
-		log.Info("asd", slog.String("name",r.URL.Path))
 
 		resTable, err := GetByName.GetByName(name[len(name) - 1]) 
 

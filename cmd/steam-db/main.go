@@ -7,6 +7,7 @@ import (
 	"os"
 	"steam-db/internal/config"
 	_ "steam-db/internal/domain"
+	"steam-db/internal/lib/logger/handlers/slogpretty"
 	"steam-db/internal/lib/logger/sl"
 	"steam-db/internal/storage/sqlite"
 	_ "time"
@@ -14,10 +15,16 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"steam-db/internal/http-server/handlers/add/adder"
-	"steam-db/internal/http-server/handlers/add/form"
-	byname "steam-db/internal/http-server/handlers/get/byName"
-	getsummary "steam-db/internal/http-server/handlers/get/getSummary"
+	buyingRules "steam-db/internal/storage/buyingRules"
+	br_viewer "steam-db/internal/http-server/handlers/buyingRules/viewer"
+	br_config "steam-db/internal/http-server/handlers/buyingRules/configsender"
+	br_adder "steam-db/internal/http-server/handlers/buyingRules/adder"
+	br_updaterlastprice "steam-db/internal/http-server/handlers/buyingRules/updaterlastprice"
+	br_updaterbuyprice "steam-db/internal/http-server/handlers/buyingRules/updaterbuyingprice"
+	db_adder "steam-db/internal/http-server/handlers/db/add/adder"
+	"steam-db/internal/http-server/handlers/db/add/form"
+	byname "steam-db/internal/http-server/handlers/db/get/byName"
+	getsummary "steam-db/internal/http-server/handlers/db/get/getSummary"
 	mwLogger "steam-db/internal/http-server/middleware/logger"
 )
 
@@ -39,8 +46,13 @@ func main() {
 		log.Error("failed to init storage", sl.Err(err))
 		os.Exit(1)
 	}
-	a, err := storage.GetByName("sad")
-	log.Info("asd", "asdd", a, "err", err)
+
+	storage_rules, err := buyingRules.New(cfg.StorageBRPath)
+	if err != nil {
+		log.Error("failed to init storage", sl.Err(err))
+		os.Exit(1)
+	}
+
 	router := chi.NewRouter()
 
 	router.Use(middleware.RequestID)
@@ -48,10 +60,22 @@ func main() {
 	router.Use(middleware.Recoverer)
 	router.Use(middleware.URLFormat)
 
-	router.Post("/add", adder.New(log, storage))
-	router.Get("/summary", getsummary.New(log, storage))
-	router.Get("/summary/*", byname.New(log, storage))
-	router.Get("/form", form.New(log))
+	router.Route("/", func(r chi.Router) {
+		r.Use(middleware.BasicAuth("steam-db", map[string]string{
+			cfg.HTTPServer.User: cfg.HTTPServer.Password,
+		}))
+
+		r.Post("/add", db_adder.New(log, storage))
+		r.Get("/summary", getsummary.New(log, storage))
+		r.Get("/summary/*", byname.New(log, storage))
+		r.Get("/form", form.New(log))
+	})
+
+	router.Post("/rule/add", br_adder.New(log, storage_rules))
+	router.Get("/rule/all", br_viewer.New(log, storage_rules))
+	router.Get("/rule/config", br_config.New(log, storage_rules))
+	router.Post("/rule/updatelast", br_updaterlastprice.New(log, storage_rules))
+	router.Post("/rule/updatebuy", br_updaterbuyprice.New(log, storage_rules))
 
 	log.Info("starting server", slog.String("address", cfg.Address))
 
@@ -71,18 +95,29 @@ func main() {
 }
 
 func setupLogger(env string) *slog.Logger{
-	var opts slog.HandlerOptions 
-
+	var log *slog.Logger
 	switch env {
 	case envLocal:
-		opts.Level = slog.LevelDebug
+		log = setupPrettySlog()
 	case envDev:
-		opts.Level = slog.LevelDebug
+		log = slog.New(
+			slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	case envProd:
-		opts.Level = slog.LevelInfo
-	default: 
-		opts.Level = slog.LevelWarn
+		log = slog.New(
+			slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))		
+	}
+	return log
+}
+
+
+func setupPrettySlog() *slog.Logger {
+	opts := slogpretty.PrettyHandlerOptions{
+		SlogOpts: &slog.HandlerOptions{
+			Level: slog.LevelDebug,
+		},
 	}
 
-	return slog.New(slog.NewJSONHandler(os.Stdout, &opts))
+	handler := opts.NewPrettyHandler(os.Stdout)
+
+	return slog.New(handler)
 }

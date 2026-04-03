@@ -13,6 +13,7 @@ var (
 	Summary *template.Template
 	ByName  *template.Template
 	Form *template.Template
+	Rules *template.Template
 )
 
 
@@ -25,6 +26,11 @@ func init() {
 
     t := template.New("").Funcs(funcMap)
 	Summary, err = t.ParseFS(fs, "summary.html")
+	if err != nil {
+		panic("failed to parse template: " + err.Error())
+	}
+
+	Rules, err = t.ParseFS(fs, "rules.html")
 	if err != nil {
 		panic("failed to parse template: " + err.Error())
 	}
